@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vessel Delay Pareto Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .loading-shimmer {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        /* Custom scrollbar for data area */
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-900">
+
+    <div class="max-w-7xl mx-auto px-4 py-8">
+        <!-- Header -->
+        <header class="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <h1 class="text-3xl font-extrabold text-slate-800 tracking-tight">Vessel Delay Pareto</h1>
+                <p class="text-slate-500 font-medium">Professional delay analysis and high-resolution visualization.</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <div id="statusIndicator" class="hidden flex items-center space-x-2 bg-blue-100 text-blue-700 px-4 py-2 rounded-full text-sm font-semibold shadow-sm">
+                    <span class="animate-ping w-2 h-2 bg-blue-600 rounded-full"></span>
+                    <span>AI Analyzing Logs...</span>
+                </div>
+                <button id="toggleSettings" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-white rounded-lg transition-all border border-transparent hover:border-slate-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Settings Panel -->
+        <div id="settingsPanel" class="hidden mb-8 bg-slate-900 text-white p-6 rounded-2xl shadow-2xl border border-slate-700 animate-in fade-in slide-in-from-top-4 duration-300">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold">API Configuration</h3>
+                <span class="text-[10px] bg-slate-700 px-2 py-1 rounded text-slate-400 uppercase tracking-widest">Local Storage Only</span>
+            </div>
+            <p class="text-slate-400 text-sm mb-4">Required for AI log parsing outside this environment. Get a key from Google AI Studio.</p>
+            <div class="flex gap-2">
+                <input type="password" id="apiKeyInput" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all" placeholder="Paste Gemini API Key here...">
+                <button id="saveKeyBtn" class="bg-blue-600 hover:bg-blue-500 px-8 py-3 rounded-xl text-sm font-bold transition-all active:scale-95 shadow-lg shadow-blue-900/20">Save Configuration</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Sidebar: Inputs -->
+            <div class="lg:col-span-4 space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-bold mb-4 text-slate-800 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                        1. Input Operational Logs
+                    </h2>
+                    
+                    <textarea id="rawData" class="w-full h-72 p-4 text-sm border border-slate-200 rounded-xl focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 outline-none transition-all font-mono leading-relaxed bg-slate-50" placeholder="Copy-paste vessel logs or raw data here..."></textarea>
+                    
+                    <div class="mt-4 grid grid-cols-2 gap-3">
+                        <button id="processBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-blue-600/20 active:scale-95 flex items-center justify-center gap-2">
+                            <span>Process & Generate</span>
+                        </button>
+                        <button id="sampleBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-4 rounded-xl transition-all border border-slate-200">
+                            Load Sample
+                        </button>
+                    </div>
+                </div>
+
+                <div id="vesselList" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hidden animate-in fade-in slide-in-from-left-4 duration-300">
+                    <h2 class="text-lg font-bold mb-4 text-slate-800">2. Select Vessel</h2>
+                    <div id="vesselButtons" class="space-y-2 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
+                        <!-- Vessel buttons injected here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Content: Pareto & Details -->
+            <div class="lg:col-span-8 space-y-6">
+                <div id="chartContainer" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 min-h-[500px] flex flex-col justify-center items-center relative overflow-hidden">
+                    <div id="emptyState" class="text-center py-20">
+                        <div class="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 text-slate-200">
+                            <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                        </div>
+                        <p class="text-slate-400 font-medium">Select a vessel to view analysis</p>
+                    </div>
+                    
+                    <button id="downloadBtn" class="hidden absolute top-6 right-6 bg-white hover:bg-slate-50 border border-slate-200 p-3 rounded-xl shadow-md transition-all text-slate-600 hover:text-blue-600 z-10 active:scale-90 group" title="Download High-Res Chart">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            <span class="text-xs font-bold uppercase tracking-wider hidden group-hover:block transition-all">Download PNG</span>
+                        </div>
+                    </button>
+
+                    <div id="canvasWrapper" class="w-full h-[450px] hidden">
+                        <canvas id="paretoChart"></canvas>
+                    </div>
+                </div>
+
+                <div id="dataTableContainer" class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 hidden animate-in fade-in slide-in-from-bottom-4 duration-300">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold text-slate-800">Operational Breakdown</h2>
+                        <span id="vesselTitle" class="text-sm font-bold bg-slate-100 px-3 py-1 rounded-lg text-slate-600"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] font-extrabold tracking-wider">
+                                <tr>
+                                    <th class="px-6 py-4 rounded-l-xl">Detailed Description</th>
+                                    <th class="px-6 py-4">Classification</th>
+                                    <th class="px-6 py-4 text-right rounded-r-xl">Duration (Min)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="delayTableBody" class="divide-y divide-slate-100">
+                                <!-- Data rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let activeApiKey = "";
+        
+        const processBtn = document.getElementById('processBtn');
+        const sampleBtn = document.getElementById('sampleBtn');
+        const rawDataInput = document.getElementById('rawData');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const vesselList = document.getElementById('vesselList');
+        const vesselButtons = document.getElementById('vesselButtons');
+        const chartContainer = document.getElementById('chartContainer');
+        const emptyState = document.getElementById('emptyState');
+        const paretoChartCanvas = document.getElementById('paretoChart');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const dataTableContainer = document.getElementById('dataTableContainer');
+        const delayTableBody = document.getElementById('delayTableBody');
+        const vesselTitle = document.getElementById('vesselTitle');
+        
+        const toggleSettings = document.getElementById('toggleSettings');
+        const settingsPanel = document.getElementById('settingsPanel');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const saveKeyBtn = document.getElementById('saveKeyBtn');
+
+        let parsedData = {};
+        let currentChart = null;
+        let selectedVesselName = "";
+
+        // Initialization
+        window.onload = () => {
+            const savedKey = localStorage.getItem('gemini_api_key');
+            if (savedKey) {
+                activeApiKey = savedKey;
+                apiKeyInput.value = savedKey;
+            }
+        };
+
+        toggleSettings.onclick = () => settingsPanel.classList.toggle('hidden');
+        saveKeyBtn.onclick = () => {
+            activeApiKey = apiKeyInput.value.trim();
+            localStorage.setItem('gemini_api_key', activeApiKey);
+            settingsPanel.classList.add('hidden');
+        };
+
+        const SAMPLE_DATA = `MAERSK CLEVELAND | T9L611W | Sailing delay due to ship crew notified one container not sitting properly in bay46 after all cranes boom up so QC32 boom down again and adjust the container lost 40 mins
+ZHONG GU CHANG SHA | LB1615E | 28% long distance for discharge. Qc14 B/D spreader fault at 1017 until 1028(11)min. Qc14 B/D spreader fault at 1341 until 1401(19)min. Qc13 B/D spreader fault at 0810 until 0847(36)min. 01x20' discharge by wire slings due to damage on bay 22below lose time from 1404 until 1509(65)min. 05x20' singles handled for discharge on bay 22 below due to 01x20' DMG.
+MAERSK SENANG | 214612W | shift start low production due to intermittent RTG loading points breakdown lost 01 Hour. sailing delay due to bay38 one unit wrong direction twist lock loaded tried to fix lost 20 mins`;
+
+        sampleBtn.onclick = () => { rawDataInput.value = SAMPLE_DATA; };
+
+        // Optimized High-Resolution Download
+        downloadBtn.onclick = () => {
+            if (!currentChart || !selectedVesselName) return;
+            
+            const scale = 3; 
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = paretoChartCanvas.width * scale;
+            tempCanvas.height = paretoChartCanvas.height * scale;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            tempCtx.fillStyle = '#FFFFFF';
+            tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+            
+            tempCtx.scale(scale, scale);
+            tempCtx.drawImage(paretoChartCanvas, 0, 0);
+            
+            const link = document.createElement('a');
+            link.download = `Vessel_Pareto_${selectedVesselName.replace(/\s+/g, '_')}.png`;
+            link.href = tempCanvas.toDataURL('image/png', 1.0);
+            link.click();
+        };
+
+        async function callGemini(text) {
+            const finalKey = activeApiKey || "";
+            const systemPrompt = `Analyze vessel operation logs and extract delays. 
+            Crucial: Return an object mapping vessel names to an ARRAY of delay items.
+            Each delay item must be an object with: "description", "minutes" (int), and "category" ("Ops" or "Tech").
+            
+            Example Output Format:
+            {
+              "VESSEL NAME": [
+                { "description": "Spreader fault", "minutes": 15, "category": "Tech" }
+              ]
+            }
+            
+            Classification: "Ops" (Operational - crew, slings, twist locks, handling) or "Tech" (Technical - machinery breakdown, faults, crane issues).
+            Extract minutes carefully (e.g. 01 Hour = 60).`;
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${finalKey}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: { responseMimeType: "application/json" }
+            };
+
+            for (let i = 0; i < 3; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error('API Error');
+                    const result = await response.json();
+                    return JSON.parse(result.candidates[0].content.parts[0].text);
+                } catch (e) {
+                    if (i === 2) throw e;
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+            }
+        }
+
+        processBtn.onclick = async () => {
+            const text = rawDataInput.value.trim();
+            if (!text) return;
+
+            statusIndicator.classList.remove('hidden');
+            processBtn.disabled = true;
+
+            try {
+                parsedData = await callGemini(text);
+                renderVesselList();
+            } catch (error) {
+                console.error(error);
+                alert("AI Processing Failed. Please check your API Key in settings (gear icon).");
+                settingsPanel.classList.remove('hidden');
+            } finally {
+                statusIndicator.classList.add('hidden');
+                processBtn.disabled = false;
+            }
+        };
+
+        function renderVesselList() {
+            vesselButtons.innerHTML = '';
+            vesselList.classList.remove('hidden');
+            
+            if (!parsedData || typeof parsedData !== 'object') return;
+
+            Object.keys(parsedData).forEach((vessel, index) => {
+                const btn = document.createElement('button');
+                btn.className = "vessel-btn w-full text-left px-4 py-3 rounded-xl border border-slate-200 hover:bg-blue-50 hover:border-blue-300 transition-all text-sm font-bold text-slate-700 flex justify-between items-center group";
+                btn.innerHTML = `
+                    <span>${vessel}</span>
+                    <svg class="w-4 h-4 text-slate-300 group-hover:text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                `;
+                btn.onclick = () => {
+                    document.querySelectorAll('.vessel-btn').forEach(b => b.classList.remove('bg-blue-50', 'border-blue-300', 'ring-2', 'ring-blue-500/10'));
+                    btn.classList.add('bg-blue-50', 'border-blue-300', 'ring-2', 'ring-blue-500/10');
+                    renderPareto(vessel);
+                };
+                vesselButtons.appendChild(btn);
+                if (index === 0) btn.click();
+            });
+        }
+
+        function renderPareto(vesselName) {
+            selectedVesselName = vesselName;
+            vesselTitle.textContent = vesselName;
+            
+            // Robust data retrieval
+            let rawVesselData = parsedData[vesselName];
+            let data = [];
+
+            // Ensure we have an array
+            if (Array.isArray(rawVesselData)) {
+                data = rawVesselData;
+            } else if (rawVesselData && typeof rawVesselData === 'object') {
+                // If AI returned an object with a nested property like "delays"
+                if (Array.isArray(rawVesselData.delays)) data = rawVesselData.delays;
+                else if (Array.isArray(rawVesselData.items)) data = rawVesselData.items;
+                else data = [rawVesselData]; // Wrap single item
+            }
+
+            // Clean and sort data
+            const cleanedData = data
+                .filter(item => item && typeof item === 'object')
+                .map(item => ({
+                    description: item.description || "Unspecified Delay",
+                    minutes: parseInt(item.minutes) || 0,
+                    category: item.category || "Ops"
+                }))
+                .sort((a, b) => b.minutes - a.minutes);
+            
+            if (cleanedData.length === 0) {
+                alert("No valid delay data found for this vessel.");
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            canvasWrapper.classList.remove('hidden');
+            downloadBtn.classList.remove('hidden');
+            dataTableContainer.classList.remove('hidden');
+
+            delayTableBody.innerHTML = '';
+            cleanedData.forEach(item => {
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-50 transition-colors";
+                row.innerHTML = `
+                    <td class="px-6 py-4 font-bold text-slate-800">${item.description}</td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider ${item.category === 'Tech' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}">
+                            ${item.category}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-right text-slate-600 font-mono font-bold">${item.minutes}</td>
+                `;
+                delayTableBody.appendChild(row);
+            });
+
+            const totalMinutes = cleanedData.reduce((sum, item) => sum + item.minutes, 0);
+            let cumulative = 0;
+            const cumulativePercentages = cleanedData.map(item => {
+                cumulative += item.minutes;
+                return totalMinutes > 0 ? (cumulative / totalMinutes * 100).toFixed(1) : 0;
+            });
+
+            if (currentChart) currentChart.destroy();
+
+            const ctx = paretoChartCanvas.getContext('2d');
+            
+            currentChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: cleanedData.map(item => item.description),
+                    datasets: [
+                        {
+                            label: 'Minutes Delay',
+                            data: cleanedData.map(item => item.minutes),
+                            backgroundColor: cleanedData.map(item => item.category === 'Tech' ? '#f97316' : '#2563eb'),
+                            yAxisID: 'y',
+                            order: 2,
+                            borderRadius: 4,
+                            barPercentage: 0.7
+                        },
+                        {
+                            label: 'Cumulative %',
+                            data: cumulativePercentages,
+                            type: 'line',
+                            borderColor: '#ef4444',
+                            borderWidth: 3,
+                            pointBackgroundColor: '#ef4444',
+                            pointBorderColor: '#ffffff',
+                            pointBorderWidth: 2,
+                            pointStyle: 'rectRot',
+                            pointRadius: 6,
+                            pointHoverRadius: 8,
+                            yAxisID: 'y1',
+                            order: 1,
+                            tension: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    devicePixelRatio: 2,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: `Pareto Analysis: ${vesselName}`,
+                            font: { size: 20, weight: '900', family: 'system-ui' },
+                            padding: { bottom: 30 },
+                            color: '#1e293b'
+                        },
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                padding: 20,
+                                font: { size: 12, weight: '700' },
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                generateLabels: () => [
+                                    { text: 'Operational (Ops)', fillStyle: '#2563eb', strokeStyle: '#2563eb', pointStyle: 'rectRounded' },
+                                    { text: 'Technical (Tech)', fillStyle: '#f97316', strokeStyle: '#f97316', pointStyle: 'rectRounded' },
+                                    { text: 'Cumulative %', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'rectRot', lineWidth: 2 }
+                                ]
+                            }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    },
+                    scales: {
+                        x: { 
+                            ticks: { 
+                                maxRotation: 45, 
+                                minRotation: 45, 
+                                font: { size: 11, weight: '600' },
+                                color: '#64748b'
+                            }, 
+                            grid: { display: false } 
+                        },
+                        y: { 
+                            beginAtZero: true, 
+                            title: { display: true, text: 'Minutes Delay', font: { weight: '800' } },
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { weight: '600' } }
+                        },
+                        y1: { 
+                            beginAtZero: true, 
+                            max: 100, 
+                            position: 'right', 
+                            title: { display: true, text: 'Cumulative %', font: { weight: '800' } },
+                            grid: { display: false },
+                            ticks: { font: { weight: '600' }, callback: v => v + '%' }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
